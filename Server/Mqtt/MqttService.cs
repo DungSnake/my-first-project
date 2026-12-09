@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using MQTTnet;
 using MQTTnet.Client;
 using MQTTnet.Extensions.ManagedClient;
@@ -130,6 +130,7 @@ public class MqttService : BackgroundService, IDeviceNotifier
             IReadOnlyList<int> ids;
             using (var scope = _scopeFactory.CreateScope())
             {
+                await scope.ServiceProvider.GetRequiredService<OrderService>().SweepStaleOrdersAsync();
                 ids = await scope.ServiceProvider.GetRequiredService<DeviceService>().GetAllMachineIdsAsync();
             }
             foreach (var id in ids) await PublishTraysAsync(id);
@@ -137,7 +138,7 @@ public class MqttService : BackgroundService, IDeviceNotifier
         }
         catch (Exception ex)
         {
-            _log.LogError(ex, "Lỗi khi publish trays sau khi kết nối");
+            _log.LogError(ex, "Lỗi khi đồng bộ sau khi kết nối MQTT");
         }
     }
 

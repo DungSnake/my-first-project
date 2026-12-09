@@ -1,4 +1,4 @@
-﻿using Dapper;
+using Dapper;
 using MySqlConnector;
 using Server.Models;
 
@@ -94,7 +94,12 @@ public class RestockRepository
     // KHÓA dòng khay trước khi cộng tồn kho
     public Task<TrayFull?> LockTrayAsync(MySqlConnection c, MySqlTransaction tx, int trayId) =>
         c.QuerySingleOrDefaultAsync<TrayFull>(
-            "SELECT id, machine_id, code, quantity, capacity FROM trays WHERE id = @trayId FOR UPDATE",
+            @"SELECT t.id, t.machine_id, t.code, t.quantity, t.capacity, t.low_stock_threshold,
+                     p.name AS product_name
+                FROM trays t
+                LEFT JOIN products p ON p.id = t.product_id
+               WHERE t.id = @trayId
+                 FOR UPDATE OF t",
             new { trayId }, tx);
 
     // Chỉ cộng khi không vượt sức chứa; trả 0 nếu vượt
@@ -108,10 +113,25 @@ public class RestockRepository
             "UPDATE restock_ticket_items SET actual_qty = @actual WHERE ticket_id = @ticketId AND tray_id = @trayId",
             new { ticketId, trayId, actual }, tx);
 
-    // BR-14: đóng cảnh báo hết/sắp hết của khay vừa châm
+    // BR-14: đóng cảnh báo hết/sắp hết khi khay đã vượt ngưỡng cảnh báo
     public Task<int> ResolveStockAlertsAsync(MySqlConnection c, MySqlTransaction tx, int trayId, int userId, DateTimeOffset now) =>
         c.ExecuteAsync(
             @"UPDATE alerts SET is_resolved = 1, resolved_at = @now, resolved_by = @userId
                WHERE tray_id = @trayId AND type IN ('LOW_STOCK','OUT_OF_STOCK') AND is_resolved = 0",
             new { trayId, userId, now }, tx);
+
+    public Task<int> ResolveOutOfStockAlertAsync(MySqlConnection c, MySqlTransaction tx, int trayId, int userId, DateTimeOffset now) =>
+        c.ExecuteAsync(
+            @"UPDATE alerts SET is_resolved = 1, resolved_at = @now, resolved_by = @userId
+               WHERE tray_id = @trayId AND type = 'OUT_OF_STOCK' AND is_resolved = 0",
+            new { trayId, userId, now }, tx);
+
+    public Task<int> InsertLowStockAlertIfAbsentAsync(MySqlConnection c, MySqlTransaction tx, int machineId, int trayId,
+        string message, DateTimeOffset now) =>
+        c.ExecuteAsync(
+            @"INSERT INTO alerts (machine_id, tray_id, type, message, created_at)
+              SELECT @machineId, @trayId, 'LOW_STOCK', @message, @now FROM DUAL
+               WHERE NOT EXISTS (SELECT 1 FROM alerts
+                                  WHERE tray_id = @trayId AND type = 'LOW_STOCK' AND is_resolved = 0)",
+            new { machineId, trayId, message, now }, tx);
 }

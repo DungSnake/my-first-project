@@ -1,4 +1,4 @@
-﻿using Server.Infrastructure;
+using Server.Infrastructure;
 using Server.Models;
 using Server.Repositories;
 
@@ -194,7 +194,20 @@ public class RestockService
                         if (await _repo.AddQuantityAsync(c, t, tray.Id, add) != 1)
                             throw new AbortException("EXCEEDS_CAPACITY",
                                 $"Khay {tray.Code}: châm {add} chai sẽ vượt sức chứa {tray.Capacity} (đang có {tray.Quantity})");
-                        await _repo.ResolveStockAlertsAsync(c, t, tray.Id, userId, now);
+
+                        var quantityAfter = tray.Quantity + add;
+                        if (quantityAfter > tray.LowStockThreshold)
+                        {
+                            await _repo.ResolveStockAlertsAsync(c, t, tray.Id, userId, now);
+                        }
+                        else
+                        {
+                            // Vẫn dưới hoặc bằng ngưỡng cảnh báo: đóng OUT_OF_STOCK (nếu có) và đảm bảo có cảnh báo LOW_STOCK
+                            await _repo.ResolveOutOfStockAlertAsync(c, t, tray.Id, userId, now);
+                            var productName = tray.ProductName ?? "";
+                            await _repo.InsertLowStockAlertIfAbsentAsync(c, t, tray.MachineId, tray.Id,
+                                $"Máy {ticket.MachineCode} khay {tray.Code} ({productName}) sắp hết hàng: còn {quantityAfter}", now);
+                        }
                     }
                     await _repo.SetActualAsync(c, t, id, tray.Id, add);
                 }

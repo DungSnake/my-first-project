@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace Server.Models;
 
@@ -77,6 +77,8 @@ public class TrayFull
     public string Code { get; set; } = "";
     public int Quantity { get; set; }
     public int Capacity { get; set; }
+    public int LowStockThreshold { get; set; }
+    public string? ProductName { get; set; }
 }
 
 public class TicketFilter

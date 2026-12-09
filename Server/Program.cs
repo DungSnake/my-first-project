@@ -43,6 +43,7 @@ builder.Services.AddScoped<DeviceService>();
 builder.Services.AddSingleton<MqttService>();
 builder.Services.AddSingleton<IDeviceNotifier>(sp => sp.GetRequiredService<MqttService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<MqttService>());
+builder.Services.AddHostedService<OrderSweepHostedService>();
 builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddSingleton<IDbConnectionFactory, MySqlConnectionFactory>();
 builder.Services.AddSingleton<IJwtTokenService, JwtTokenService>();
